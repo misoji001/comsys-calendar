@@ -1,0 +1,185 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>工程カレンダー</title>
+<style>
+:root{--bg:#fff;--ink:#17262b;--line:#c5d1d4;--head:#e8eff0;--ac:#00695c;--today:#fff8c9}
+*{box-sizing:border-box}body{margin:0;font:14px/1.4 "BIZ UDPGothic","Yu Gothic UI",sans-serif;color:var(--ink);background:var(--bg)}
+button,input,select,textarea{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:4px;background:#fff;color:inherit}
+button{cursor:pointer}.on,.pri{background:var(--ac);color:#fff;border-color:var(--ac)}
+header{display:flex;flex-wrap:wrap;gap:6px;padding:8px;border-bottom:3px solid var(--ac);align-items:center}
+header b{font-size:16px;min-width:11em;text-align:center}
+#main{overflow:auto;padding:8px}table{border-collapse:collapse;width:100%;table-layout:fixed;min-width:700px}
+th,td{border:1px solid var(--line);vertical-align:top;padding:3px}th{background:var(--head)}td{height:76px;cursor:pointer}
+.today{background:var(--today)}.sat{color:#1749b8}.sun{color:#b3261e}.dim{opacity:.45}
+.ev{display:block;border-left:5px solid;background:#f1f5f6;padding:1px 4px;margin:2px 0;font-size:12px;overflow:hidden}
+.tl{display:flex;min-width:700px}.col{flex:1;border-left:1px solid var(--line);min-width:0}
+.col h4{margin:0;height:40px;font-size:12px;text-align:center;background:var(--head)}
+.all{height:66px;overflow:auto;border-bottom:2px solid var(--line)}
+.grid{position:relative;height:960px;background:repeating-linear-gradient(transparent 0 39px,var(--line) 39px 40px)}
+.grid .ev{position:absolute;margin:0;border-radius:3px;outline:1px solid #fff}
+.hrs{width:42px;padding-top:106px;font-size:11px}.hrs div{height:40px}
+dialog{border:1px solid var(--line);border-radius:8px;width:min(520px,96vw)}
+dialog label{display:block;margin-top:8px;font-weight:bold}dialog input:not([type=checkbox]),dialog select,dialog textarea{width:100%;font-weight:normal}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.row>input{flex:1}
+.chk{display:inline-block!important;font-weight:normal!important;margin-right:8px}
+#login{max-width:340px;margin:10vh auto;padding:16px;display:grid;gap:8px}
+</style></head><body>
+<div id="login" hidden><h2>工程カレンダー</h2><input id="nm" placeholder="氏名(新規登録時)"><input id="em" type="email" placeholder="会社のメールアドレス"><input id="pw" type="password" placeholder="パスワード"><button class="pri" id="in">ログイン</button><button id="up">新規登録</button><button id="rs">パスワード再設定</button><p id="msg"></p></div>
+<div id="app" hidden>
+<header><button data-nav="-1">◀</button><b id="title"></b><button data-nav="1">▶</button><button data-nav="0">今日</button><span id="views"></span><button class="pri" id="add">予定を追加</button></header>
+<header id="stamps"></header>
+<header><input id="q" placeholder="キーワード・工事名で検索"><select id="fp"></select><select id="fc"></select><details><summary>表示メンバー</summary><div id="fm"></div></details><button id="bk">バックアップ</button><button id="out">ログアウト</button></header>
+<div id="main"></div></div>
+<dialog id="dlg"><form method="dialog" id="f">
+<label>テンプレート・履歴から<select id="tpl"></select></label>
+<label>タイトル<input name="title" required></label><label>工事名<input name="project"></label>
+<label>開始日・終了日<span class="row"><input type="date" name="date" required><input type="date" name="end"></span></label>
+<label>時刻(空欄なら終日)<span class="row"><input type="time" name="start"><input type="time" name="stop"></span></label>
+<label>場所<select name="place"></select></label><label>分類<select name="cat"></select></label>
+<label>繰り返し<select name="repeat"><option value="">なし</option><option value="d">毎日</option><option value="w">毎週</option><option value="m">毎月同じ日</option><option value="e">毎月最終日</option></select></label>
+<label>繰り返しの終了日<input type="date" name="until"></label>
+<label>対象者・同行者</label><div id="mem"></div>
+<label>Web会議URL<input name="url" type="url" placeholder="https://"></label>
+<div class="row"><button type="button" id="teams">Teams会議を作成</button><button type="button" id="join">会議を開く</button></div>
+<label>メモ<textarea name="memo" rows="3"></textarea></label>
+<p class="row"><button class="pri" value="save">保存</button><button value="x" formnovalidate>閉じる</button><button type="button" id="skip">この日だけ削除</button><button type="button" id="del">削除</button></p>
+</form></dialog>
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+import*as A from"https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+import*as F from"https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+const config = {
+  apiKey: "AIzaSyARd3_tQSqTiDcEbPEjPNl99V8IecHhtqU",
+  authDomain: "comsys-calendar.firebaseapp.com",
+  projectId: "comsys-calendar",
+  appId: "1:467950835543:web:663e40ea14cb36174c9012"
+};
+const DOMAIN = "comsys.co.jp";
+const app=initializeApp(config),auth=A.getAuth(app),db=F.initializeFirestore(app,{localCache:F.persistentLocalCache()});
+const $=s=>document.querySelector(s),f=$('#f'),E=f.elements;
+const PLACES={現場:'#e8710a',本社:'#1967d2',港南TS:'#00897b',在宅:'#7b4bb7',その他:'#78868a'};
+const CATS=['工事','会議','外出','来客','勤務','休暇','その他'];
+// 名称:[開始,終了,分類] 時刻は自社の勤務時間に合わせて変更
+const STAMPS={日勤:['08:30','17:30','勤務'],中勤:['13:00','22:00','勤務'],夜勤:['21:00','06:00','勤務'],振休:['','','休暇'],年休:['','','休暇'],AM休:['08:30','12:00','休暇'],PM休:['13:00','17:30','休暇'],NR:['','','休暇']};
+const VIEWS={month:'月',week:'週',day:'日',vert:'バーチカル',list:'リスト'};
+let me,users={},events=[],view=innerWidth<700?'list':'month',cur=new Date(),stamp='',editing=null,occ='',hidden=new Set(),subs=[];
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const D=s=>new Date(s+'T00:00'),add=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+const h=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const opts=(a,first)=>(first?`<option value="">${first}</option>`:'')+a.map(x=>`<option>${h(x)}</option>`).join('');
+E.place.innerHTML=opts(Object.keys(PLACES));E.cat.innerHTML=opts(CATS);
+$('#fp').innerHTML=opts(Object.keys(PLACES),'全ての場所');$('#fc').innerHTML=opts(CATS,'全ての分類');
+
+function occurs(e,s){
+ if(e.skip?.includes(s))return false;
+ if(!e.repeat)return s>=e.date&&s<=(e.end||e.date);
+ if(s<e.date||(e.until&&s>e.until))return false;
+ const d=D(s),b=D(e.date);
+ return e.repeat==='d'||(e.repeat==='w'&&d.getDay()===b.getDay())||(e.repeat==='m'&&d.getDate()===b.getDate())||(e.repeat==='e'&&add(d,1).getDate()===1);
+}
+function on(s,uid){
+ const q=$('#q').value.toLowerCase(),p=$('#fp').value,c=$('#fc').value;
+ return events.filter(e=>occurs(e,s)&&(!p||e.place===p)&&(!c||e.cat===c)&&(uid?e.members.includes(uid):e.members.some(m=>!hidden.has(m)))&&(!q||[e.title,e.project,e.memo].join(' ').toLowerCase().includes(q))).sort((a,b)=>(a.start||'').localeCompare(b.start||''));
+}
+const names=e=>e.members.map(m=>users[m]?.name||'?').join('、');
+const chip=(e,s,style='')=>`<span class="ev" data-id="${e.id}" data-d="${s}" style="border-color:${PLACES[e.place]||'#888'};${style}" title="${h(names(e))}">${h(e.start?e.start+' ':'')}${h(e.title)} <small>${h(names(e))}</small></span>`;
+const dn=d=>'日月火水木金土'[d.getDay()],cls=d=>(d.getDay()===0?'sun ':d.getDay()===6?'sat ':'')+(iso(d)===iso(new Date())?'today':'');
+const monday=d=>add(d,-((d.getDay()+6)%7));
+const members=()=>Object.keys(users).filter(u=>!hidden.has(u)).sort((a,b)=>(b===me)-(a===me)||users[a].name.localeCompare(users[b].name,'ja'));
+const cell=(d,u,extra='')=>`<td class="${cls(d)} ${extra}" data-d="${iso(d)}" ${u?`data-u="${u}"`:''}>`;
+
+function timeline(cols){
+ const min=t=>+t.slice(0,2)*60+ +t.slice(3);
+ return `<div class="tl"><div class="hrs">${[...Array(24)].map((_,i)=>`<div>${i}:00</div>`).join('')}</div>`+cols.map(([d,u,label])=>{
+  const s=iso(d),list=on(s,u),lanes=[],timed=list.filter(e=>e.start).map(e=>{
+   const a=min(e.start);let b=e.stop?min(e.stop):a+60;if(b<=a)b=1440;
+   let n=lanes.findIndex(end=>end<=a);if(n<0)n=lanes.length;lanes[n]=b;return{e,a,b,n}});
+  const w=100/(lanes.length||1);
+  return `<div class="col"><h4 class="${cls(d)}">${h(label)}</h4><div class="all" data-d="${s}" data-u="${u||''}">${list.filter(e=>!e.start).map(e=>chip(e,s)).join('')}</div><div class="grid" data-d="${s}" data-u="${u||''}">${timed.map(x=>chip(x.e,s,`top:${x.a/1.5}px;height:${Math.max((x.b-x.a)/1.5,20)}px;left:${x.n*w}%;width:${w}%`)).join('')}</div></div>`}).join('')+'</div>';
+}
+function render(){
+ if(!me)return;
+ const y=cur.getFullYear(),m=cur.getMonth(),mon=monday(cur),week=[...Array(7)].map((_,i)=>add(mon,i));
+ let out='';
+ $('#title').textContent=view==='month'||view==='list'?`${y}年${m+1}月`:view==='day'?`${m+1}月${cur.getDate()}日(${dn(cur)})`:`${mon.getMonth()+1}/${mon.getDate()} 〜 ${week[6].getMonth()+1}/${week[6].getDate()}`;
+ if(view==='month'){
+  const first=monday(new Date(y,m,1));
+  out='<table><tr>'+[...'月火水木金土日'].map(x=>`<th>${x}</th>`).join('')+'</tr>';
+  for(let i=0;i<42;i++){const d=add(first,i),s=iso(d);out+=(i%7?'':'<tr>')+cell(d,'',d.getMonth()===m?'':'dim')+d.getDate()+on(s).map(e=>chip(e,s)).join('')+'</td>'+(i%7===6?'</tr>':'')}
+  out+='</table>';
+ }else if(view==='week'){
+  out='<table><tr><th>メンバー</th>'+week.map(d=>`<th class="${cls(d)}">${d.getDate()}(${dn(d)})</th>`).join('')+'</tr>'+members().map(u=>`<tr><th>${h(users[u].name)}</th>`+week.map(d=>cell(d,u)+on(iso(d),u).map(e=>chip(e,iso(d))).join('')+'</td>').join('')+'</tr>').join('')+'</table>';
+ }else if(view==='day')out=timeline(members().map(u=>[cur,u,users[u].name]));
+ else if(view==='vert')out=timeline(week.map(d=>[d,'',`${d.getDate()}(${dn(d)})`]));
+ else for(let d=new Date(y,m,1);d.getMonth()===m;d=add(d,1)){const s=iso(d),l=on(s);if(l.length)out+=`<h4 class="${cls(d)}">${d.getDate()}日(${dn(d)})</h4>`+l.map(e=>chip(e,s)).join('')}
+ $('#main').innerHTML=out||'この月の予定はありません。「予定を追加」から登録できます。';
+ $('#views').innerHTML=Object.entries(VIEWS).map(([k,v])=>`<button data-view="${k}" class="${k===view?'on':''}">${v}</button>`).join('');
+ $('#stamps').innerHTML='スタンプ '+Object.keys(STAMPS).map(k=>`<button data-stamp="${k}" class="${k===stamp?'on':''}">${k}</button>`).join('')+(stamp?'<small>日付を押すと登録。もう一度押すと解除</small>':'');
+}
+const fail=e=>alert('保存・読込に失敗しました: '+e.message);
+const save=(data,id)=>(id?F.updateDoc(F.doc(db,'events',id),data):F.addDoc(F.collection(db,'events'),{...data,owner:me,created:Date.now()})).catch(fail);
+const FIELDS=['title','project','date','end','start','stop','place','cat','repeat','until','url','memo'];
+let history=[];
+function open(e,date,uid){
+ editing=e.id||null;occ=date;f.reset();
+ const v={date,place:'現場',cat:'工事',...e};FIELDS.forEach(k=>E[k].value=v[k]||'');
+ const sel=e.members||[uid||me];
+ $('#mem').innerHTML=Object.entries(users).map(([id,u])=>`<label class="chk"><input type="checkbox" value="${id}" ${sel.includes(id)?'checked':''}> ${h(u.name)}</label>`).join('');
+ history=[...new Map(events.filter(x=>x.owner===me).sort((a,b)=>(a.created||0)-(b.created||0)).map(x=>[x.title,x])).values()].reverse().slice(0,20);
+ $('#tpl').innerHTML=opts(history.map(x=>x.title),'選択しない');
+ $('#del').hidden=!editing;$('#skip').hidden=!(editing&&e.repeat);$('#dlg').showModal();
+}
+$('#tpl').onchange=ev=>{const x=history[ev.target.selectedIndex-1];if(x)['title','project','start','stop','place','cat','url','memo'].forEach(k=>E[k].value=x[k]||'')};
+f.onsubmit=ev=>{
+ if(ev.submitter?.value!=='save')return;
+ const data=Object.fromEntries(FIELDS.map(k=>[k,E[k].value]));
+ data.members=[...$('#mem').querySelectorAll(':checked')].map(x=>x.value);
+ if(!data.members.length)data.members=[me];
+ if(data.end<data.date)data.end='';
+ save(data,editing);
+};
+$('#del').onclick=()=>{if(confirm('この予定を削除しますか(繰り返しは全て削除)')){F.deleteDoc(F.doc(db,'events',editing)).catch(fail);$('#dlg').close()}};
+$('#skip').onclick=()=>{save({skip:F.arrayUnion(occ)},editing);$('#dlg').close()};
+$('#teams').onclick=()=>window.open('https://teams.microsoft.com/l/meeting/new?subject='+encodeURIComponent(E.title.value)+(E.start.value?`&startTime=${E.date.value}T${E.start.value}:00%2B09:00`:''),'_blank','noopener');
+$('#join').onclick=()=>/^https?:\/\//.test(E.url.value)&&window.open(E.url.value,'_blank','noopener');
+$('#add').onclick=()=>open({},iso(cur));
+document.addEventListener('click',ev=>{
+ const t=ev.target,b=t.closest('[data-nav],[data-view],[data-stamp]');
+ if(b){const{nav,view:v,stamp:s}=b.dataset;
+  if(v)view=v;else if(s)stamp=stamp===s?'':s;
+  else if(+nav===0)cur=new Date();
+  else cur=view==='month'||view==='list'?new Date(cur.getFullYear(),cur.getMonth()+ +nav,1):add(cur,nav*(view==='day'?1:7));
+  return render()}
+ if(!t.closest('#main'))return;
+ const c=t.closest('.ev');if(c)return open(events.find(e=>e.id===c.dataset.id),c.dataset.d);
+ const z=t.closest('[data-d]');if(!z)return;
+ const{d,u}=z.dataset;
+ if(!stamp)return open({},d,u);
+ const[start,stop,cat]=STAMPS[stamp];
+ save({title:stamp,date:d,end:'',start,stop,cat,place:'その他',repeat:'',members:[u||me]});
+});
+['q','fp','fc'].forEach(i=>$('#'+i).oninput=render);
+$('#fm').onchange=ev=>{ev.target.checked?hidden.delete(ev.target.value):hidden.add(ev.target.value);render()};
+$('#bk').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({users,events},null,1)],{type:'application/json'}));a.download=`calendar-${iso(new Date())}.json`;a.click()};
+
+const okMail=()=>$('#em').value.trim().toLowerCase().endsWith('@'+DOMAIN);
+const say=t=>$('#msg').textContent=t;
+$('#in').onclick=()=>A.signInWithEmailAndPassword(auth,$('#em').value.trim(),$('#pw').value).catch(()=>say('メールアドレスかパスワードが違います'));
+$('#up').onclick=async()=>{
+ if(!okMail()||!$('#nm').value.trim())return say(`氏名と @${DOMAIN} のアドレスを入力してください`);
+ try{const c=await A.createUserWithEmailAndPassword(auth,$('#em').value.trim(),$('#pw').value);await A.updateProfile(c.user,{displayName:$('#nm').value.trim()});await A.sendEmailVerification(c.user);await A.signOut(auth);say('確認メールを送りました。メール内のリンクを開いてからログインしてください')}catch(e){say('登録できません: '+e.code)}
+};
+$('#rs').onclick=()=>okMail()&&A.sendPasswordResetEmail(auth,$('#em').value.trim()).then(()=>say('再設定メールを送りました'));
+$('#out').onclick=()=>A.signOut(auth);
+let idle;const touch=()=>{clearTimeout(idle);idle=setTimeout(()=>me&&A.signOut(auth),30*60000)};
+['pointerdown','keydown'].forEach(n=>addEventListener(n,touch));
+A.onAuthStateChanged(auth,async u=>{
+ subs.forEach(x=>x());subs=[];me=null;events=[];users={};$('#main').innerHTML='';$('#dlg').close();
+ const ok=u?.emailVerified&&u.email.endsWith('@'+DOMAIN);
+ $('#app').hidden=!ok;$('#login').hidden=!!ok;
+ if(!ok){if(u){say('確認メールのリンクを開いてから、もう一度ログインしてください')}return}
+ me=u.uid;touch();
+ await F.setDoc(F.doc(db,'users',me),{name:u.displayName||u.email.split('@')[0]}).catch(fail);
+ subs=[F.onSnapshot(F.collection(db,'users'),s=>{users=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));$('#fm').innerHTML=Object.entries(users).map(([id,x])=>`<label class="chk"><input type="checkbox" value="${id}" ${hidden.has(id)?'':'checked'}> ${h(x.name)}</label>`).join('');render()},fail),
+ F.onSnapshot(F.collection(db,'events'),s=>{events=s.docs.map(d=>({members:[],...d.data(),id:d.id}));render()},fail)];
+});
+</script></body></html>
