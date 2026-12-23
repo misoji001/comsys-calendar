@@ -33,15 +33,15 @@ dialog{border:1px solid #999;padding:8px;width:min(760px,98vw)}
 <div id="signup" hidden><h2>新規登録</h2><input id="nm" placeholder="氏名"><input id="em2" type="email" placeholder="会社のメールアドレス"><input id="pw2" type="password" placeholder="パスワード(8文字以上)"><input id="sg" placeholder="グループ(複数は「、」区切り・任意)"><input id="sp" placeholder="担当工事(複数は「、」区切り・任意)"><button class="pri" id="up">登録する</button><button id="toIn">ログインへ戻る</button><p id="msg2"></p></div>
 <div id="chg" hidden><h2>パスワードの変更</h2><p>仮パスワードから、自分だけのパスワードに変更してください(8文字以上)。</p><input id="n1" type="password" placeholder="新しいパスワード"><input id="n2" type="password" placeholder="もう一度入力"><button class="pri" id="cg">変更する</button><p id="msg3"></p></div>
 <div id="app" hidden>
-<header><details><summary>グループ:表示メンバー</summary><div id="fm"></div></details><input id="q" placeholder="ユーザ・工事名・キーワード"><input id="fp" list="places" placeholder="場所で検索"><input id="fg" list="groups" placeholder="グループ・工事で絞り込み"><select id="fc"></select><button id="admin">管理画面</button><button id="bk">バックアップ</button><button id="out">ログアウト</button></header>
+<header><details><summary>表示メンバー</summary><div id="fm"></div></details><input id="q" placeholder="ユーザ・工事名・キーワード"><input id="fp" list="places" placeholder="場所で検索"><select id="gs"><option value="">グループ:全員</option></select><button id="mg">グループ作成</button><details><summary>工事(複数選択)</summary><div id="fj"></div></details><select id="fc"></select><button id="admin">管理画面</button><button id="csv">INSUITE連携</button><button id="bk">バックアップ</button><button id="out">ログアウト</button></header>
 <header><button data-nav="-1">◀</button><b id="title"></b><button data-nav="1">▶</button><button data-nav="0">今日</button><span id="views"></span><button class="pri" id="add">予定を追加</button></header>
 <header id="stamps"></header>
 <div id="main"></div></div>
 <datalist id="places"></datalist><datalist id="groups"></datalist><datalist id="projects"></datalist><datalist id="people"></datalist>
-<dialog id="view"></dialog><dialog id="adm"></dialog>
+<dialog id="view"></dialog><dialog id="adm"></dialog><dialog id="grp"></dialog><dialog id="io"></dialog>
 <dialog id="dlg"><form method="dialog" id="f">
 <label>テンプレート・履歴から<select id="tpl"></select></label>
-<label>タイトル<input name="title" required></label><label>工事名<input name="project" list="projects"></label>
+<label>タイトル<input name="title" required></label><label>内容<input name="detail"></label><label>工事名<input name="project" list="projects"></label>
 <label>開始日・終了日<span class="row"><input type="date" name="date" required><input type="date" name="end"></span></label>
 <label>時刻(空欄なら終日)<span class="row"><input type="time" name="start"><input type="time" name="stop"></span></label>
 <label>場所<input name="place" list="places"></label><label>分類<select name="cat"></select></label>
@@ -89,14 +89,15 @@ function occurs(e,s){
  return e.repeat==='d'||(e.repeat==='w'&&d.getDay()===b.getDay())||(e.repeat==='m'&&d.getDate()===b.getDate())||(e.repeat==='e'&&add(d,1).getDate()===1);
 }
 function on(s,uid){
+ const shown=uid?[]:members();
  const q=$('#q').value.toLowerCase(),p=$('#fp').value,c=$('#fc').value;
- return events.filter(e=>occurs(e,s)&&(!p||(e.place||'').includes(p))&&(!c||e.cat===c)&&(uid?e.members.includes(uid):e.members.some(m=>!hidden.has(m)))&&(!q||Object.values(users).some(u=>u.name.toLowerCase().includes(q))||[e.title,e.project,e.memo].join(' ').toLowerCase().includes(q))).sort((a,b)=>(a.start||'').localeCompare(b.start||''));
+ return events.filter(e=>occurs(e,s)&&(!p||(e.place||'').includes(p))&&(!c||e.cat===c)&&(uid?e.members.includes(uid):e.members.some(m=>shown.includes(m)))&&(!q||Object.values(users).some(u=>u.name.toLowerCase().includes(q))||[e.title,e.detail,e.project,e.memo].join(' ').toLowerCase().includes(q))).sort((a,b)=>(a.start||'').localeCompare(b.start||''));
 }
 const names=e=>e.members.map(m=>users[m]?.name||'?').join('、');
-const chip=(e,s,cl='',style='')=>`<span class="ev ${cl}" data-id="${e.id}" data-d="${s}" style="border-color:${col(e.place)};${style}" title="${h(names(e))}">${e.start?h(e.start+(e.stop?'-'+e.stop:''))+'<br>':''}<u>${h(e.title)}</u> ${h(e.project)}${e.repeat?' ↻':''}</span>`;
+const chip=(e,s,cl='',style='')=>`<span class="ev ${cl}" data-id="${e.id}" data-d="${s}" style="border-color:${col(e.place)};${style}" title="${h(names(e))}">${e.start?h(e.start+(e.stop?'-'+e.stop:''))+'<br>':''}<u>${h(e.title)}</u> ${h(e.detail||e.project)}${e.repeat?' ↻':''}</span>`;
 const dn=d=>'日月火水木金土'[d.getDay()],cls=d=>(d.getDay()===0?'sun ':d.getDay()===6?'sat ':'')+(iso(d)===iso(new Date())?'today':'');
 const monday=d=>add(d,-((d.getDay()+6)%7));
-const members=()=>Object.keys(users).filter(u=>{const g=$('#fg').value;return !hidden.has(u)&&(!g||tags(users[u]).some(t=>t.includes(g)))}).sort((a,b)=>(b===me)-(a===me)||users[a].name.localeCompare(users[b].name,'ja'));
+const members=()=>Object.keys(users).filter(u=>{const g=$('#gs').value,x=users[u];return !hidden.has(u)&&(!g||(g[0]==='c'?users[me]?.custom?.[g.slice(2)]?.members.includes(u):(x.groups||[]).includes(g.slice(2))))&&(!picks.size||(x.projects||[]).some(t=>picks.has(t)))}).sort((a,b)=>(b===me)-(a===me)||users[a].name.localeCompare(users[b].name,'ja'));
 const range=d=>`<div class="bar"><button data-nav="-1">◀</button>${d[0].getFullYear()}年${d[0].getMonth()+1}月${d[0].getDate()}日 〜 ${d[6].getMonth()+1}月${d[6].getDate()}日<button data-nav="1">▶</button></div>`;
 function strip(days,u,month){
  const lists=days.map(d=>on(iso(d),u)),all=new Map(lists.flat().filter(e=>!e.start).map(e=>[e.id,e]));
@@ -148,7 +149,7 @@ function render(){
 }
 const fail=e=>alert('保存・読込に失敗しました: '+e.message);
 const save=(data,id)=>(id?F.updateDoc(F.doc(db,'events',id),data):F.addDoc(F.collection(db,'events'),{...data,owner:me,created:Date.now()})).catch(fail);
-const FIELDS=['title','project','date','end','start','stop','place','cat','repeat','until','url','memo'];
+const FIELDS=['title','detail','project','date','end','start','stop','place','cat','repeat','until','url','memo'];
 let history=[],picked=[];
 const person=id=>users[id]?.name||'削除済み';
 const drawPicked=()=>$('#mem').innerHTML=picked.map(id=>`<button type="button" class="tag" data-rm="${id}">👤${h(person(id))} ✕</button>`).join('');
@@ -157,7 +158,7 @@ $('#mem').onclick=ev=>{const id=ev.target.dataset.rm;if(id){picked=picked.filter
 const when=(d,t)=>`${D(d).getFullYear()}年${D(d).getMonth()+1}月${D(d).getDate()}日(${'日月火水木金土'[D(d).getDay()]}) ${t?t.replace(':','時')+'分':''}`;
 function show(e,d){
  const end=!e.repeat&&e.end?e.end:d,who=id=>`<a href="#">👤${h(person(id))}</a>`;
- const rows=[['対象ユーザ・グループ',who(e.members[0])],['その他の参加者',e.members.slice(1).map(who).join(' ')],['日時',`開始: ${when(d,e.start)}<br>終了: ${when(end,e.stop)}`],['タイプ',e.start?'通常':'終日'],['繰り返し登録',{d:'毎日',w:'毎週',m:'毎月同じ日',e:'毎月最終日'}[e.repeat]||''],['予定',h(e.cat)],['タイトル',h(e.title)],['工事名',h(e.project)],['場所',h(e.place)],['メモ',h(e.memo)],['リンクURL',/^https?:\/\//.test(e.url)?`<a href="${h(e.url)}" target="_blank" rel="noopener">${h(e.url)}</a>`:''],['更新日時',e.updated?new Date(e.updated).toLocaleString('ja-JP'):''],['登録ユーザ',who(e.owner)]];
+ const rows=[['対象ユーザ・グループ',who(e.members[0])],['その他の参加者',e.members.slice(1).map(who).join(' ')],['日時',`開始: ${when(d,e.start)}<br>終了: ${when(end,e.stop)}`],['タイプ',e.start?'通常':'終日'],['繰り返し登録',{d:'毎日',w:'毎週',m:'毎月同じ日',e:'毎月最終日'}[e.repeat]||''],['予定',h(e.cat)],['タイトル',h(e.title)],['内容',h(e.detail)],['工事名',h(e.project)],['場所',h(e.place)],['メモ',h(e.memo)],['リンクURL',/^https?:\/\//.test(e.url)?`<a href="${h(e.url)}" target="_blank" rel="noopener">${h(e.url)}</a>`:''],['更新日時',e.updated?new Date(e.updated).toLocaleString('ja-JP'):''],['登録ユーザ',who(e.owner)]];
  $('#view').innerHTML=`<h3>スケジュール</h3><table>${rows.map(([k,v])=>`<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table><p class="row"><button data-a="close">閉じる</button>${can(e)?'<button data-a="edit">編集</button><button data-a="del">削除</button>':''}<button data-a="copy">コピー</button></p>`;
  $('#view').onclick=ev=>{const a=ev.target.dataset.a;if(!a)return;$('#view').close();
   if(a==='edit')open(e,d);
@@ -173,7 +174,7 @@ function open(e,date,uid){
  $('#tpl').innerHTML=opts(history.map(x=>x.title),'選択しない');
  $('#del').hidden=!editing;$('#skip').hidden=!(editing&&e.repeat);$('#dlg').showModal();
 }
-$('#tpl').onchange=ev=>{const x=history[ev.target.selectedIndex-1];if(x)['title','project','start','stop','place','cat','url','memo'].forEach(k=>E[k].value=x[k]||'')};
+$('#tpl').onchange=ev=>{const x=history[ev.target.selectedIndex-1];if(x)['title','detail','project','start','stop','place','cat','url','memo'].forEach(k=>E[k].value=x[k]||'')};
 f.onsubmit=ev=>{
  if(ev.submitter?.value!=='save')return;
  const data=Object.fromEntries(FIELDS.map(k=>[k,E[k].value]));
@@ -206,7 +207,7 @@ document.addEventListener('click',ev=>{
  const[start,stop,cat]=STAMPS[stamp];
  save({title:stamp,date:d,end:'',start,stop,cat,place:'',repeat:'',members:[u||me],updated:Date.now()});
 });
-['q','fp','fc','fg'].forEach(i=>$('#'+i).oninput=render);
+['q','fp','fc','gs'].forEach(i=>$('#'+i).oninput=render);
 $('#fm').onchange=ev=>{ev.target.checked?hidden.delete(ev.target.value):hidden.add(ev.target.value);render()};
 $('#bk').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({users,events},null,1)],{type:'application/json'}));a.download=`calendar-${iso(new Date())}.json`;a.click()};
 
@@ -217,6 +218,99 @@ function admin(){
  $('#adm').showModal();
 }
 $('#admin').onclick=admin;
+const picks=new Set();
+$('#fj').onchange=ev=>{ev.target.checked?picks.add(ev.target.value):picks.delete(ev.target.value);page=0;render()};
+function lists(){
+ const all=Object.values(users),sel=$('#gs').value;
+ $('#fj').innerHTML=[...new Set(all.flatMap(x=>x.projects||[]))].map(x=>`<label class="chk"><input type="checkbox" value="${h(x)}" ${picks.has(x)?'checked':''}> ${h(x)}</label>`).join('');
+ const o=(v,t)=>`<option value="${h(v)}">${h(t)}</option>`;
+ $('#gs').innerHTML=o('','グループ:全員')+(users[me]?.custom||[]).map((g,i)=>o('c:'+i,g.name)).join('')+'<option disabled>----------</option>'+[...new Set(all.flatMap(x=>x.groups||[]))].map(g=>o('g:'+g,g)).join('');
+ $('#gs').value=sel;
+}
+let gi=-1;
+function groupDialog(i=-1){
+ gi=i;const mine=users[me]?.custom||[],g=mine[i]||{name:'',members:[]};
+ $('#grp').innerHTML=`<h3>自分用グループ</h3><p class="row">${mine.map((x,n)=>`<button data-e="${n}">${h(x.name)}</button>`).join('')}<button data-e="-1">＋新規</button></p><input id="gn" placeholder="グループ名" value="${h(g.name)}"> <input id="gf" placeholder="氏名・工事で検索"><div style="max-height:40vh;overflow:auto">${Object.entries(users).map(([id,u])=>`<label class="chk" data-t="${h([u.name,...tags(u)].join(' '))}"><input type="checkbox" value="${id}" ${g.members.includes(id)?'checked':''}> ${h(u.name)}</label>`).join('')}</div><p class="row"><button class="pri" data-a="save">保存</button>${i>=0?'<button data-a="del">このグループを削除</button>':''}<button data-a="close">閉じる</button></p>`;
+ if(!$('#grp').open)$('#grp').showModal();
+}
+$('#mg').onclick=()=>groupDialog();
+$('#grp').oninput=ev=>{if(ev.target.id==='gf')$('#grp').querySelectorAll('[data-t]').forEach(l=>l.hidden=!l.dataset.t.includes(ev.target.value))};
+$('#grp').onclick=ev=>{const{e,a}=ev.target.dataset;
+ if(e!==undefined)return groupDialog(+e);
+ if(!a)return;if(a==='close')return $('#grp').close();
+ const list=[...(users[me]?.custom||[])];
+ if(a==='del'){if(!confirm('グループを削除しますか'))return;list.splice(gi,1)}
+ else{const name=$('#gn').value.trim(),ids=[...$('#grp').querySelectorAll(':checked')].map(x=>x.value);
+  if(!name||!ids.length)return alert('グループ名とメンバーを指定してください');
+  list[gi<0?list.length:gi]={name,members:ids}}
+ $('#gs').value='';F.updateDoc(F.doc(db,'users',me),{custom:list}).catch(fail);$('#grp').close();
+};
+const HEAD=['開始日付(s_date)','開始時刻(s_time)','終了日付(e_date)','終了時刻(e_time)','予定(plan)','タイトル(title)','場所(place)','メモ(memo)','公開レベル(open_f)','追加公開(open_g)','タイプ(type)','編集権限(edit_f)'];
+function sjis(text){
+ const dec=new TextDecoder('shift_jis'),map=new Map();
+ for(let a=0x81;a<=0xFC;a++){if(a>0x9F&&a<0xE0)continue;for(let b=0x40;b<=0xFC;b++){if(b===0x7F)continue;const c=dec.decode(new Uint8Array([a,b]));if(c.length===1&&c!=='\uFFFD'&&!map.has(c))map.set(c,[a,b])}}
+ const out=[];
+ for(const c of text.replace(/\u301C/g,'\uFF5E')){const n=c.codePointAt(0);
+  if(n<128)out.push(n);else if(n>=0xFF61&&n<=0xFF9F)out.push(n-0xFEC0);else out.push(...(map.get(c)||[63]))}
+ return new Uint8Array(out);
+}
+const slash=d=>iso(d).replace(/-/g,'/');
+function toRows(month){
+ const[y,m]=month.split('-').map(Number),days=[...Array(new Date(y,m,0).getDate())].map((_,i)=>new Date(y,m-1,i+1)),out=[];
+ for(const e of events.filter(x=>x.members.includes(me))){
+  const hit=days.filter(d=>occurs(e,iso(d))),row=(a,st,b,en,type)=>out.push([slash(a),st,slash(b),en,e.title,e.detail||e.project||'',e.place||'',(e.memo||'')+(e.url?'\n'+e.url:''),'0','',type,'0']);
+  if(!e.start&&!e.repeat&&hit.length){row(D(e.date),'00:00',add(D(e.end||e.date),1),'00:00','2');continue}
+  for(let i=0;i<hit.length;i++){const d=hit[i];
+   if(e.start){const en=e.stop||e.start;row(d,e.start,en<e.start?add(d,1):d,en,'1')}
+   else{let last=d;while(hit[i+1]&&iso(hit[i+1])===iso(add(last,1)))last=hit[++i];row(d,'00:00',add(last,1),'00:00','2')}
+  }
+ }
+ return out.sort((a,b)=>(a[0]+a[1]).localeCompare(b[0]+b[1]));
+}
+function parseCSV(t){
+ const rows=[];let row=[],v='',q=false;
+ for(let i=0;i<t.length;i++){const c=t[i];
+  if(q){if(c!=='"')v+=c;else if(t[i+1]==='"'){v+='"';i++}else q=false}
+  else if(c==='"')q=true;else if(c===','){row.push(v);v=''}
+  else if(c==='\n'){row.push(v);rows.push(row);row=[];v=''}else if(c!=='\r')v+=c}
+ if(v||row.length){row.push(v);rows.push(row)}
+ return rows;
+}
+function fromCSV(t){
+ const[head,...rows]=parseCSV(t),ix=k=>head.findIndex(x=>x.includes(`(${k})`));
+ if(ix('s_date')<0||ix('plan')<0)throw new Error('INSUITEのCSVではありません');
+ return rows.filter(r=>r[ix('s_date')]).map(r=>{
+  const g=k=>(r[ix(k)]||'').trim(),day=k=>iso(new Date(...g(k).split('/').map((n,i)=>+n-(i===1))));
+  const time=k=>g(k).padStart(5,'0'),date=day('s_date'),all=g('type')==='2',start=all?'':time('s_time'),stop=all?'':time('e_time'),plan=g('plan')||g('title')||'予定';
+  let end=g('e_date')?day('e_date'):'';
+  if(all&&end)end=iso(add(D(end),-1));
+  if(end<=date||(!all&&stop<=start&&end===iso(add(D(date),1))))end='';
+  const cat=[['休','休暇'],['会議','会議'],['外出','外出'],['来客','来客'],['勤','勤務'],['現場','工事'],['工事','工事']].find(([k])=>plan.includes(k))?.[1]||'その他';
+  return{title:plan,detail:g('title'),project:'',date,end,start,stop,place:g('place'),cat,repeat:'',until:'',url:'',memo:g('memo')};
+ });
+}
+$('#csv').onclick=()=>{
+ $('#io').innerHTML=`<h3>INSUITE連携</h3><h4>このアプリ → INSUITE</h4><p class="row"><input type="month" id="mo" value="${iso(cur).slice(0,7)}"><button class="pri" data-a="out">自分の予定をCSV出力</button></p><h4>INSUITE → このアプリ</h4><input type="file" id="cf" accept=".csv"><p id="cr"></p><p><button data-a="close">閉じる</button></p>`;
+ $('#io').showModal();
+};
+$('#io').onclick=ev=>{const a=ev.target.dataset.a;
+ if(a==='close')$('#io').close();
+ if(a==='out'){const month=$('#mo').value;if(!month)return;const rows=toRows(month);if(!rows.length)return alert('この月の予定はありません');
+  const text=[HEAD,...rows].map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\r\n')+'\r\n';
+  const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([sjis(text)],{type:'text/csv'}));l.download=`schedule_${month.replace('-','')}.csv`;l.click()}
+};
+$('#io').onchange=async ev=>{
+ if(ev.target.id!=='cf'||!ev.target.files[0])return;
+ try{
+  const list=fromCSV(new TextDecoder('shift_jis').decode(await ev.target.files[0].arrayBuffer()));
+  const key=e=>[e.date,e.start,e.title,e.detail||''].join('|'),have=new Set(events.filter(e=>e.members.includes(me)).map(key)),fresh=list.filter(e=>!have.has(key(e)));
+  ev.target.value='';
+  if(!fresh.length)return $('#cr').textContent=`新しい予定はありません(${list.length}件は登録済み)`;
+  if(!confirm(`${fresh.length}件を取り込みますか(重複 ${list.length-fresh.length}件は飛ばします)`))return;
+  for(let i=0;i<fresh.length;i+=400){const b=F.writeBatch(db);fresh.slice(i,i+400).forEach(e=>b.set(F.doc(F.collection(db,'events')),{...e,members:[me],owner:me,created:Date.now(),updated:Date.now()}));await b.commit()}
+  $('#cr').textContent=`${fresh.length}件を取り込みました`;
+ }catch(e){fail(e)}
+};
 const xlsx=()=>import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');
 let rows=[],app2;
 $('#adm').onchange=async ev=>{
@@ -275,7 +369,7 @@ $('#out').onclick=()=>A.signOut(auth);
 let idle;const touch=()=>{clearTimeout(idle);idle=setTimeout(()=>me&&A.signOut(auth),30*60000)};
 ['pointerdown','keydown'].forEach(n=>addEventListener(n,touch));
 A.onAuthStateChanged(auth,async u=>{
- subs.forEach(x=>x());subs=[];me=null;unlocked=false;$('#view').close();$('#adm').close();events=[];users={};$('#main').innerHTML='';$('#dlg').close();
+ subs.forEach(x=>x());subs=[];me=null;unlocked=false;$('#view').close();$('#adm').close();$('#grp').close();$('#io').close();picks.clear();events=[];users={};$('#main').innerHTML='';$('#dlg').close();
  const ok=u?.email.toLowerCase().endsWith('@'+DOMAIN);
  $('#app').hidden=!ok;screen(ok?'':'login');
  if(!ok)return;
@@ -296,7 +390,7 @@ $('#cg').onclick=async()=>{
 };
 function start(){
  subs=[F.onSnapshot(F.doc(db,'settings','main'),d=>{Object.entries(d.data()?.stamps||{}).forEach(([k,[a,b]])=>STAMPS[k]&&STAMPS[k].splice(0,2,a,b));render()},fail),
- F.onSnapshot(F.collection(db,'users'),s=>{users=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));const all=Object.values(users);$('#people').innerHTML=opts(all.map(x=>x.name));$('#groups').innerHTML=opts([...new Set(all.flatMap(tags))]);$('#projects').innerHTML=opts([...new Set(all.flatMap(x=>x.projects||[]))]);$('#fm').innerHTML=Object.entries(users).map(([id,x])=>`<label class="chk"><input type="checkbox" value="${id}" ${hidden.has(id)?'':'checked'}> ${h(x.name)}</label>`).join('');render()},fail),
+ F.onSnapshot(F.collection(db,'users'),s=>{users=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));lists();const all=Object.values(users);$('#people').innerHTML=opts(all.map(x=>x.name));$('#groups').innerHTML=opts([...new Set(all.flatMap(tags))]);$('#projects').innerHTML=opts([...new Set(all.flatMap(x=>x.projects||[]))]);$('#fm').innerHTML=Object.entries(users).map(([id,x])=>`<label class="chk"><input type="checkbox" value="${id}" ${hidden.has(id)?'':'checked'}> ${h(x.name)}</label>`).join('');render()},fail),
  F.onSnapshot(F.collection(db,'events'),s=>{events=s.docs.map(d=>({members:[],...d.data(),id:d.id}));render()},fail)];
 }
 </script></body></html>
