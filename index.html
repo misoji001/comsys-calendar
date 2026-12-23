@@ -27,23 +27,26 @@ dialog{border:1px solid #999;padding:8px;width:min(760px,98vw)}
 #f>label,.fr{background:#ffffcc}#f>label>input,#f>label>select,#f>label>textarea,#f>label>.row,.fr>div{background:#fff;padding:5px;border-radius:0;width:100%}
 .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.row>input{flex:1}.chk{display:inline-block;margin-right:8px}
 #login,#signup{max-width:340px;margin:10vh auto;padding:16px;display:grid;gap:8px}
+#view{width:min(640px,98vw)}#view th{background:#ffffcc;width:28%}#view td{text-align:left;height:auto;cursor:auto;white-space:pre-wrap}#view table,#adm table{min-width:0}#adm{width:min(820px,98vw)}#adm input{width:100%}.tag{margin:2px}
 </style></head><body>
 <div id="login" hidden><h2>工程カレンダー</h2><input id="em" type="email" placeholder="会社のメールアドレス"><input id="pw" type="password" placeholder="パスワード"><button class="pri" id="in">ログイン</button><button id="toUp">新規登録はこちら</button><button id="rs">パスワード再設定</button><p id="msg"></p></div>
-<div id="signup" hidden><h2>新規登録</h2><input id="nm" placeholder="氏名"><input id="em2" type="email" placeholder="会社のメールアドレス"><input id="pw2" type="password" placeholder="パスワード(6文字以上)"><button class="pri" id="up">登録する</button><button id="toIn">ログインへ戻る</button><p id="msg2"></p></div>
+<div id="signup" hidden><h2>新規登録</h2><input id="nm" placeholder="氏名"><input id="em2" type="email" placeholder="会社のメールアドレス"><input id="pw2" type="password" placeholder="パスワード(6文字以上)"><input id="sg" placeholder="グループ(複数は「、」区切り・任意)"><input id="sp" placeholder="担当工事(複数は「、」区切り・任意)"><button class="pri" id="up">登録する</button><button id="toIn">ログインへ戻る</button><p id="msg2"></p></div>
 <div id="app" hidden>
-<header><details><summary>グループ:表示メンバー</summary><div id="fm"></div></details><input id="q" placeholder="ユーザ・工事名・キーワード"><select id="fp"></select><select id="fc"></select><button id="bk">バックアップ</button><button id="out">ログアウト</button></header>
+<header><details><summary>グループ:表示メンバー</summary><div id="fm"></div></details><input id="q" placeholder="ユーザ・工事名・キーワード"><input id="fp" list="places" placeholder="場所で検索"><input id="fg" list="groups" placeholder="グループ・工事で絞り込み"><select id="fc"></select><button id="admin">管理画面</button><button id="bk">バックアップ</button><button id="out">ログアウト</button></header>
 <header><button data-nav="-1">◀</button><b id="title"></b><button data-nav="1">▶</button><button data-nav="0">今日</button><span id="views"></span><button class="pri" id="add">予定を追加</button></header>
 <header id="stamps"></header>
 <div id="main"></div></div>
+<datalist id="places"></datalist><datalist id="groups"></datalist><datalist id="projects"></datalist><datalist id="people"></datalist>
+<dialog id="view"></dialog><dialog id="adm"></dialog>
 <dialog id="dlg"><form method="dialog" id="f">
 <label>テンプレート・履歴から<select id="tpl"></select></label>
-<label>タイトル<input name="title" required></label><label>工事名<input name="project"></label>
+<label>タイトル<input name="title" required></label><label>工事名<input name="project" list="projects"></label>
 <label>開始日・終了日<span class="row"><input type="date" name="date" required><input type="date" name="end"></span></label>
 <label>時刻(空欄なら終日)<span class="row"><input type="time" name="start"><input type="time" name="stop"></span></label>
-<label>場所<select name="place"></select></label><label>分類<select name="cat"></select></label>
+<label>場所<input name="place" list="places"></label><label>分類<select name="cat"></select></label>
 <label>繰り返し<select name="repeat"><option value="">なし</option><option value="d">毎日</option><option value="w">毎週</option><option value="m">毎月同じ日</option><option value="e">毎月最終日</option></select></label>
 <label>繰り返しの終了日<input type="date" name="until"></label>
-<div class="fr"><b>対象者・同行者</b><div id="mem"></div></div>
+<div class="fr"><b>対象者・同行者</b><div><input id="who" list="people" placeholder="氏名で検索して選択"><div id="mem"></div></div></div>
 <label>Web会議URL<input name="url" type="url" placeholder="https://"></label>
 <div class="row"><button type="button" id="teams">Teams会議を作成</button><button type="button" id="join">会議を開く</button></div>
 <label>メモ<textarea name="memo" rows="3"></textarea></label>
@@ -72,8 +75,10 @@ const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${Str
 const D=s=>new Date(s+'T00:00'),add=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const opts=(a,first)=>(first?`<option value="">${first}</option>`:'')+a.map(x=>`<option>${h(x)}</option>`).join('');
-E.place.innerHTML=opts(Object.keys(PLACES));E.cat.innerHTML=opts(CATS);
-$('#fp').innerHTML=opts(Object.keys(PLACES),'全ての場所');$('#fc').innerHTML=opts(CATS,'全ての分類');
+$('#places').innerHTML=opts(Object.keys(PLACES));E.cat.innerHTML=opts(CATS);
+const col=p=>PLACES[Object.keys(PLACES).find(k=>(p||'').includes(k))]||'#78868a';
+const split=t=>t.split(/[、,]/).map(x=>x.trim()).filter(Boolean),tags=u=>[...(u.groups||[]),...(u.projects||[])];
+const can=e=>e.owner===me||(e.members.length===1&&e.members[0]===me);$('#fc').innerHTML=opts(CATS,'全ての分類');
 
 function occurs(e,s){
  if(e.skip?.includes(s))return false;
@@ -84,13 +89,13 @@ function occurs(e,s){
 }
 function on(s,uid){
  const q=$('#q').value.toLowerCase(),p=$('#fp').value,c=$('#fc').value;
- return events.filter(e=>occurs(e,s)&&(!p||e.place===p)&&(!c||e.cat===c)&&(uid?e.members.includes(uid):e.members.some(m=>!hidden.has(m)))&&(!q||Object.values(users).some(u=>u.name.toLowerCase().includes(q))||[e.title,e.project,e.memo].join(' ').toLowerCase().includes(q))).sort((a,b)=>(a.start||'').localeCompare(b.start||''));
+ return events.filter(e=>occurs(e,s)&&(!p||(e.place||'').includes(p))&&(!c||e.cat===c)&&(uid?e.members.includes(uid):e.members.some(m=>!hidden.has(m)))&&(!q||Object.values(users).some(u=>u.name.toLowerCase().includes(q))||[e.title,e.project,e.memo].join(' ').toLowerCase().includes(q))).sort((a,b)=>(a.start||'').localeCompare(b.start||''));
 }
 const names=e=>e.members.map(m=>users[m]?.name||'?').join('、');
-const chip=(e,s,cl='',style='')=>`<span class="ev ${cl}" data-id="${e.id}" data-d="${s}" style="border-color:${PLACES[e.place]||'#888'};${style}" title="${h(names(e))}">${e.start?h(e.start+(e.stop?'-'+e.stop:''))+'<br>':''}<u>${h(e.title)}</u> ${h(e.project)}${e.repeat?' ↻':''}</span>`;
+const chip=(e,s,cl='',style='')=>`<span class="ev ${cl}" data-id="${e.id}" data-d="${s}" style="border-color:${col(e.place)};${style}" title="${h(names(e))}">${e.start?h(e.start+(e.stop?'-'+e.stop:''))+'<br>':''}<u>${h(e.title)}</u> ${h(e.project)}${e.repeat?' ↻':''}</span>`;
 const dn=d=>'日月火水木金土'[d.getDay()],cls=d=>(d.getDay()===0?'sun ':d.getDay()===6?'sat ':'')+(iso(d)===iso(new Date())?'today':'');
 const monday=d=>add(d,-((d.getDay()+6)%7));
-const members=()=>Object.keys(users).filter(u=>!hidden.has(u)).sort((a,b)=>(b===me)-(a===me)||users[a].name.localeCompare(users[b].name,'ja'));
+const members=()=>Object.keys(users).filter(u=>{const g=$('#fg').value;return !hidden.has(u)&&(!g||tags(users[u]).some(t=>t.includes(g)))}).sort((a,b)=>(b===me)-(a===me)||users[a].name.localeCompare(users[b].name,'ja'));
 const range=d=>`<div class="bar"><button data-nav="-1">◀</button>${d[0].getFullYear()}年${d[0].getMonth()+1}月${d[0].getDate()}日 〜 ${d[6].getMonth()+1}月${d[6].getDate()}日<button data-nav="1">▶</button></div>`;
 function strip(days,u,month){
  const lists=days.map(d=>on(iso(d),u)),all=new Map(lists.flat().filter(e=>!e.start).map(e=>[e.id,e]));
@@ -143,12 +148,26 @@ function render(){
 const fail=e=>alert('保存・読込に失敗しました: '+e.message);
 const save=(data,id)=>(id?F.updateDoc(F.doc(db,'events',id),data):F.addDoc(F.collection(db,'events'),{...data,owner:me,created:Date.now()})).catch(fail);
 const FIELDS=['title','project','date','end','start','stop','place','cat','repeat','until','url','memo'];
-let history=[];
+let history=[],picked=[];
+const person=id=>users[id]?.name||'?';
+const drawPicked=()=>$('#mem').innerHTML=picked.map(id=>`<button type="button" class="tag" data-rm="${id}">👤${h(person(id))} ✕</button>`).join('');
+$('#who').oninput=ev=>{const id=Object.keys(users).find(k=>person(k)===ev.target.value);if(id){if(!picked.includes(id))picked.push(id);ev.target.value='';drawPicked()}};
+$('#mem').onclick=ev=>{const id=ev.target.dataset.rm;if(id){picked=picked.filter(x=>x!==id);drawPicked()}};
+const when=(d,t)=>`${D(d).getFullYear()}年${D(d).getMonth()+1}月${D(d).getDate()}日(${'日月火水木金土'[D(d).getDay()]}) ${t?t.replace(':','時')+'分':''}`;
+function show(e,d){
+ const end=!e.repeat&&e.end?e.end:d,who=id=>`<a href="#">👤${h(person(id))}</a>`;
+ const rows=[['対象ユーザ・グループ',who(e.members[0])],['その他の参加者',e.members.slice(1).map(who).join(' ')],['日時',`開始: ${when(d,e.start)}<br>終了: ${when(end,e.stop)}`],['タイプ',e.start?'通常':'終日'],['繰り返し登録',{d:'毎日',w:'毎週',m:'毎月同じ日',e:'毎月最終日'}[e.repeat]||''],['予定',h(e.cat)],['タイトル',h(e.title)],['工事名',h(e.project)],['場所',h(e.place)],['メモ',h(e.memo)],['リンクURL',/^https?:\/\//.test(e.url)?`<a href="${h(e.url)}" target="_blank" rel="noopener">${h(e.url)}</a>`:''],['更新日時',e.updated?new Date(e.updated).toLocaleString('ja-JP'):''],['登録ユーザ',who(e.owner)]];
+ $('#view').innerHTML=`<h3>スケジュール</h3><table>${rows.map(([k,v])=>`<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table><p class="row"><button data-a="close">閉じる</button>${can(e)?'<button data-a="edit">編集</button><button data-a="del">削除</button>':''}<button data-a="copy">コピー</button></p>`;
+ $('#view').onclick=ev=>{const a=ev.target.dataset.a;if(!a)return;$('#view').close();
+  if(a==='edit')open(e,d);
+  if(a==='copy')open({...e,id:null,date:d,end:'',repeat:'',until:'',skip:[]},d);
+  if(a==='del'&&confirm('削除しますか(繰り返しは全て削除)'))F.deleteDoc(F.doc(db,'events',e.id)).catch(fail)};
+ $('#view').showModal();
+}
 function open(e,date,uid){
  editing=e.id||null;occ=date;f.reset();
- const v={date,place:'現場',cat:'工事',...e};FIELDS.forEach(k=>E[k].value=v[k]||'');
- const sel=e.members||[uid||me];
- $('#mem').innerHTML=Object.entries(users).map(([id,u])=>`<label class="chk"><input type="checkbox" value="${id}" ${sel.includes(id)?'checked':''}> ${h(u.name)}</label>`).join('');
+ const v={date,place:'',cat:'工事',...e};FIELDS.forEach(k=>E[k].value=v[k]||'');
+ picked=[...(e.members||[uid||me])];$('#who').value='';drawPicked();
  history=[...new Map(events.filter(x=>x.owner===me).sort((a,b)=>(a.created||0)-(b.created||0)).map(x=>[x.title,x])).values()].reverse().slice(0,20);
  $('#tpl').innerHTML=opts(history.map(x=>x.title),'選択しない');
  $('#del').hidden=!editing;$('#skip').hidden=!(editing&&e.repeat);$('#dlg').showModal();
@@ -157,9 +176,10 @@ $('#tpl').onchange=ev=>{const x=history[ev.target.selectedIndex-1];if(x)['title'
 f.onsubmit=ev=>{
  if(ev.submitter?.value!=='save')return;
  const data=Object.fromEntries(FIELDS.map(k=>[k,E[k].value]));
- data.members=[...$('#mem').querySelectorAll(':checked')].map(x=>x.value);
+ data.members=[...picked];
  if(!data.members.length)data.members=[me];
  if(data.end<data.date)data.end='';
+ data.updated=Date.now();
  save(data,editing);
 };
 $('#del').onclick=()=>{if(confirm('この予定を削除しますか(繰り返しは全て削除)')){F.deleteDoc(F.doc(db,'events',editing)).catch(fail);$('#dlg').close()}};
@@ -178,17 +198,30 @@ document.addEventListener('click',ev=>{
   ;
   return render()}
  if(!t.closest('#main'))return;
- const c=t.closest('.ev');if(c)return open(events.find(e=>e.id===c.dataset.id),c.dataset.d);
+ const c=t.closest('.ev');if(c)return show(events.find(e=>e.id===c.dataset.id),c.dataset.d);
  const z=t.closest('[data-d]');if(!z)return;
  const{d,u}=z.dataset;
  if(!stamp)return open({},d,u);
  const[start,stop,cat]=STAMPS[stamp];
- save({title:stamp,date:d,end:'',start,stop,cat,place:'その他',repeat:'',members:[u||me]});
+ save({title:stamp,date:d,end:'',start,stop,cat,place:'',repeat:'',members:[u||me],updated:Date.now()});
 });
-['q','fp','fc'].forEach(i=>$('#'+i).oninput=render);
+['q','fp','fc','fg'].forEach(i=>$('#'+i).oninput=render);
 $('#fm').onchange=ev=>{ev.target.checked?hidden.delete(ev.target.value):hidden.add(ev.target.value);render()};
 $('#bk').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({users,events},null,1)],{type:'application/json'}));a.download=`calendar-${iso(new Date())}.json`;a.click()};
 
+let unlocked=false;
+function admin(){
+ if(!unlocked){if(prompt('管理画面のパスワード')!=='comsys')return;unlocked=true}
+ $('#adm').innerHTML=`<h3>管理画面</h3><h4>スタンプの時間(空欄は終日)</h4><table>${Object.entries(STAMPS).map(([k,[a,b]])=>`<tr data-k="${k}"><th>${k}</th><td><input type="time" value="${a}"></td><td><input type="time" value="${b}"></td></tr>`).join('')}</table><p><button id="ss" class="pri">時間を保存</button></p><h4>各個人の工事・グループ(複数は「、」区切り)</h4><table><tr><th>氏名</th><th>グループ</th><th>工事</th><th></th></tr>${Object.entries(users).map(([id,u])=>`<tr data-u="${id}"><td>${h(u.name)}</td><td><input value="${h((u.groups||[]).join('、'))}"></td><td><input value="${h((u.projects||[]).join('、'))}"></td><td><button>保存</button></td></tr>`).join('')}</table><p><button id="ac">閉じる</button></p>`;
+ $('#adm').showModal();
+}
+$('#admin').onclick=admin;
+$('#adm').onclick=ev=>{const t=ev.target;if(t.tagName!=='BUTTON')return;
+ if(t.id==='ac')return $('#adm').close();
+ const done=()=>t.textContent='保存しました';
+ if(t.id==='ss'){const stamps={};$('#adm').querySelectorAll('[data-k]').forEach(r=>stamps[r.dataset.k]=[...r.querySelectorAll('input')].map(i=>i.value));F.setDoc(F.doc(db,'settings','main'),{stamps}).then(done).catch(fail)}
+ else{const r=t.closest('[data-u]'),[g,pj]=[...r.querySelectorAll('input')].map(i=>split(i.value));F.updateDoc(F.doc(db,'users',r.dataset.u),{groups:g,projects:pj}).then(done).catch(fail)}
+};
 const okMail=id=>$(id).value.trim().toLowerCase().endsWith('@'+DOMAIN);
 const say=(t,id='#msg')=>$(id).textContent=t;
 const screen=n=>{$('#login').hidden=n!=='login';$('#signup').hidden=n!=='signup'};
@@ -196,20 +229,21 @@ $('#toUp').onclick=()=>screen('signup');$('#toIn').onclick=()=>screen('login');
 $('#in').onclick=()=>A.signInWithEmailAndPassword(auth,$('#em').value.trim(),$('#pw').value).catch(()=>say('メールアドレスかパスワードが違います'));
 $('#up').onclick=async()=>{
  if(!okMail('#em2')||!$('#nm').value.trim())return say(`氏名と @${DOMAIN} のアドレスを入力してください`,'#msg2');
- try{const c=await A.createUserWithEmailAndPassword(auth,$('#em2').value.trim(),$('#pw2').value);await A.updateProfile(c.user,{displayName:$('#nm').value.trim()});await A.sendEmailVerification(c.user);await A.signOut(auth);screen('login');say('確認メールを送りました。メール内のリンクを開いてからログインしてください')}catch(e){say('登録できません: '+e.code,'#msg2')}
+ try{const c=await A.createUserWithEmailAndPassword(auth,$('#em2').value.trim(),$('#pw2').value);await A.updateProfile(c.user,{displayName:$('#nm').value.trim()});await F.setDoc(F.doc(db,'users',c.user.uid),{name:$('#nm').value.trim(),groups:split($('#sg').value),projects:split($('#sp').value)},{merge:true});await A.sendEmailVerification(c.user);await A.signOut(auth);screen('login');say('確認メールを送りました。メール内のリンクを開いてからログインしてください')}catch(e){say('登録できません: '+e.code,'#msg2')}
 };
 $('#rs').onclick=()=>okMail('#em')?A.sendPasswordResetEmail(auth,$('#em').value.trim()).then(()=>say('再設定メールを送りました')):say('メールアドレスを入力してください');
 $('#out').onclick=()=>A.signOut(auth);
 let idle;const touch=()=>{clearTimeout(idle);idle=setTimeout(()=>me&&A.signOut(auth),30*60000)};
 ['pointerdown','keydown'].forEach(n=>addEventListener(n,touch));
 A.onAuthStateChanged(auth,async u=>{
- subs.forEach(x=>x());subs=[];me=null;events=[];users={};$('#main').innerHTML='';$('#dlg').close();
+ subs.forEach(x=>x());subs=[];me=null;unlocked=false;$('#view').close();$('#adm').close();events=[];users={};$('#main').innerHTML='';$('#dlg').close();
  const ok=u?.emailVerified&&u.email.endsWith('@'+DOMAIN);
  $('#app').hidden=!ok;screen(ok?'':'login');
  if(!ok){if(u){say('確認メールのリンクを開いてから、もう一度ログインしてください')}return}
  me=u.uid;touch();
- await F.setDoc(F.doc(db,'users',me),{name:u.displayName||u.email.split('@')[0]}).catch(fail);
- subs=[F.onSnapshot(F.collection(db,'users'),s=>{users=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));$('#fm').innerHTML=Object.entries(users).map(([id,x])=>`<label class="chk"><input type="checkbox" value="${id}" ${hidden.has(id)?'':'checked'}> ${h(x.name)}</label>`).join('');render()},fail),
+ await F.setDoc(F.doc(db,'users',me),{name:u.displayName||u.email.split('@')[0]},{merge:true}).catch(fail);
+ subs=[F.onSnapshot(F.doc(db,'settings','main'),d=>{Object.entries(d.data()?.stamps||{}).forEach(([k,[a,b]])=>STAMPS[k]&&STAMPS[k].splice(0,2,a,b));render()},fail),
+ F.onSnapshot(F.collection(db,'users'),s=>{users=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));const all=Object.values(users);$('#people').innerHTML=opts(all.map(x=>x.name));$('#groups').innerHTML=opts([...new Set(all.flatMap(tags))]);$('#projects').innerHTML=opts([...new Set(all.flatMap(x=>x.projects||[]))]);$('#fm').innerHTML=Object.entries(users).map(([id,x])=>`<label class="chk"><input type="checkbox" value="${id}" ${hidden.has(id)?'':'checked'}> ${h(x.name)}</label>`).join('');render()},fail),
  F.onSnapshot(F.collection(db,'events'),s=>{events=s.docs.map(d=>({members:[],...d.data(),id:d.id}));render()},fail)];
 });
 </script></body></html>
