@@ -26,11 +26,12 @@ dialog{border:1px solid #999;padding:8px;width:min(760px,98vw)}
 #f>label>:first-child{min-width:0}.fr>b{font-weight:normal}
 #f>label,.fr{background:#ffffcc}#f>label>input,#f>label>select,#f>label>textarea,#f>label>.row,.fr>div{background:#fff;padding:5px;border-radius:0;width:100%}
 .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.row>input{flex:1}.chk{display:inline-block;margin-right:8px}
-#login,#signup{max-width:340px;margin:10vh auto;padding:16px;display:grid;gap:8px}
+#login,#signup,#chg{max-width:340px;margin:10vh auto;padding:16px;display:grid;gap:8px}
 #view{width:min(640px,98vw)}#view th{background:#ffffcc;width:28%}#view td{text-align:left;height:auto;cursor:auto;white-space:pre-wrap}#view table,#adm table{min-width:0}#adm{width:min(820px,98vw)}#adm input{width:100%}.tag{margin:2px}
 </style></head><body>
 <div id="login" hidden><h2>工程カレンダー</h2><input id="em" type="email" placeholder="会社のメールアドレス"><input id="pw" type="password" placeholder="パスワード"><button class="pri" id="in">ログイン</button><button id="toUp">新規登録はこちら</button><p id="msg"></p></div>
-<div id="signup" hidden><h2>新規登録</h2><input id="nm" placeholder="氏名"><input id="em2" type="email" placeholder="会社のメールアドレス"><input id="pw2" type="password" placeholder="パスワード(6文字以上)"><input id="sg" placeholder="グループ(複数は「、」区切り・任意)"><input id="sp" placeholder="担当工事(複数は「、」区切り・任意)"><button class="pri" id="up">登録する</button><button id="toIn">ログインへ戻る</button><p id="msg2"></p></div>
+<div id="signup" hidden><h2>新規登録</h2><input id="nm" placeholder="氏名"><input id="em2" type="email" placeholder="会社のメールアドレス"><input id="pw2" type="password" placeholder="パスワード(8文字以上)"><input id="sg" placeholder="グループ(複数は「、」区切り・任意)"><input id="sp" placeholder="担当工事(複数は「、」区切り・任意)"><button class="pri" id="up">登録する</button><button id="toIn">ログインへ戻る</button><p id="msg2"></p></div>
+<div id="chg" hidden><h2>パスワードの変更</h2><p>仮パスワードから、自分だけのパスワードに変更してください(8文字以上)。</p><input id="n1" type="password" placeholder="新しいパスワード"><input id="n2" type="password" placeholder="もう一度入力"><button class="pri" id="cg">変更する</button><p id="msg3"></p></div>
 <div id="app" hidden>
 <header><details><summary>グループ:表示メンバー</summary><div id="fm"></div></details><input id="q" placeholder="ユーザ・工事名・キーワード"><input id="fp" list="places" placeholder="場所で検索"><input id="fg" list="groups" placeholder="グループ・工事で絞り込み"><select id="fc"></select><button id="admin">管理画面</button><button id="bk">バックアップ</button><button id="out">ログアウト</button></header>
 <header><button data-nav="-1">◀</button><b id="title"></b><button data-nav="1">▶</button><button data-nav="0">今日</button><span id="views"></span><button class="pri" id="add">予定を追加</button></header>
@@ -212,12 +213,44 @@ $('#bk').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjec
 let unlocked=false;
 function admin(){
  if(!unlocked){if(prompt('管理画面のパスワード')!=='comsys')return;unlocked=true}
- $('#adm').innerHTML=`<h3>管理画面</h3><h4>スタンプの時間(空欄は終日)</h4><table>${Object.entries(STAMPS).map(([k,[a,b]])=>`<tr data-k="${k}"><th>${k}</th><td><input type="time" value="${a}"></td><td><input type="time" value="${b}"></td></tr>`).join('')}</table><p><button id="ss" class="pri">時間を保存</button></p><h4>各個人の工事・グループ(複数は「、」区切り)</h4><table><tr><th>氏名</th><th>グループ</th><th>工事</th><th></th></tr>${Object.entries(users).map(([id,u])=>`<tr data-u="${id}"><td>${h(u.name)}</td><td><input value="${h((u.groups||[]).join('、'))}"></td><td><input value="${h((u.projects||[]).join('、'))}"></td><td><button>保存</button><button data-x="1">削除</button></td></tr>`).join('')}</table><p><button id="ac">閉じる</button></p>`;
+ $('#adm').innerHTML=`<h3>管理画面</h3><h4>スタンプの時間(空欄は終日)</h4><table>${Object.entries(STAMPS).map(([k,[a,b]])=>`<tr data-k="${k}"><th>${k}</th><td><input type="time" value="${a}"></td><td><input type="time" value="${b}"></td></tr>`).join('')}</table><p><button id="ss" class="pri">時間を保存</button></p><h4>各個人の工事・グループ(複数は「、」区切り)</h4><table><tr><th>氏名</th><th>グループ</th><th>工事</th><th></th></tr>${Object.entries(users).map(([id,u])=>`<tr data-u="${id}"><td>${h(u.name)}</td><td><input value="${h((u.groups||[]).join('、'))}"></td><td><input value="${h((u.projects||[]).join('、'))}"></td><td><button>保存</button><button data-x="1">削除</button></td></tr>`).join('')}</table><h4>メンバー一括登録(Excel)</h4><input type="file" id="xf" accept=".xlsx"><div id="xp"></div><p><button id="ex">メンバー一覧をExcel出力</button></p><p><button id="ac">閉じる</button></p>`;
  $('#adm').showModal();
 }
 $('#admin').onclick=admin;
+const xlsx=()=>import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');
+let rows=[],app2;
+$('#adm').onchange=async ev=>{
+ if(ev.target.id!=='xf'||!ev.target.files[0])return;
+ try{const X=await xlsx(),wb=X.read(await ev.target.files[0].arrayBuffer());
+  rows=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''}).map(r=>{const g=k=>String(r[k]??'').replace(/\u3000/g,' ').trim();return{name:g('氏名'),group:g('グループ'),project:g('工事'),email:g('メールアドレス').toLowerCase(),pw:g('パスワード')}}).filter(r=>r.name||r.email);
+  $('#xp').innerHTML=`<p>${rows.length}件</p><table><tr><th>氏名</th><th>グループ</th><th>工事</th><th>メールアドレス</th></tr>${rows.map(r=>`<tr><td>${h(r.name)}</td><td>${h(r.group)}</td><td>${h(r.project)}</td><td>${h(r.email)}</td></tr>`).join('')}</table><p><button id="imp" class="pri">${rows.length}件を登録</button></p><p id="res"></p>`;
+ }catch(e){fail(e)}
+};
+async function importRows(btn){
+ btn.disabled=true;
+ app2=app2||initializeApp(config,'import');
+ const a2=A.getAuth(app2),db2=F.getFirestore(app2);await A.setPersistence(a2,A.inMemoryPersistence);
+ let ok=0;const skip=[],ng=[];
+ for(const [i,r] of rows.entries()){
+  $('#res').textContent=`登録中 ${i+1}/${rows.length}`;
+  if(!r.name||!r.email.endsWith('@'+DOMAIN)||r.pw.length<6){ng.push(r.name+'(入力内容)');continue}
+  try{const c=await A.createUserWithEmailAndPassword(a2,r.email,r.pw);
+   await F.setDoc(F.doc(db2,'users',c.user.uid),{name:r.name,groups:split(r.group),projects:split(r.project),email:r.email,mustChange:true});ok++}
+  catch(e){e.code==='auth/email-already-in-use'?skip.push(r.name):ng.push(`${r.name}(${e.code})`)}
+  await A.signOut(a2);
+ }
+ $('#res').textContent=`登録 ${ok}件 / 登録済みで飛ばした ${skip.length}件 ${skip.join('、')} / 失敗 ${ng.length}件 ${ng.join('、')}`;
+}
+async function exportXlsx(){
+ const X=await xlsx(),data=Object.values(users).map(u=>({氏名:u.name,グループ:(u.groups||[]).join('、'),工事:(u.projects||[]).join('、'),メールアドレス:u.email||'',パスワード状態:u.mustChange?'仮パスワードのまま':'本人が設定済み'}));
+ data.sort((a,b)=>a.グループ.localeCompare(b.グループ,'ja')||a.工事.localeCompare(b.工事,'ja'));
+ const ws=X.utils.json_to_sheet(data),wb=X.utils.book_new();ws['!cols']=[16,14,18,36,20].map(wch=>({wch}));
+ X.utils.book_append_sheet(wb,ws,'メンバー');X.writeFile(wb,`メンバー一覧_${iso(new Date())}.xlsx`);
+}
 $('#adm').onclick=ev=>{const t=ev.target;if(t.tagName!=='BUTTON')return;
  if(t.id==='ac')return $('#adm').close();
+ if(t.id==='ex')return exportXlsx().catch(fail);
+ if(t.id==='imp')return importRows(t).catch(fail);
  const done=()=>t.textContent='保存しました';
  if(t.id==='ss'){const stamps={};$('#adm').querySelectorAll('[data-k]').forEach(r=>stamps[r.dataset.k]=[...r.querySelectorAll('input')].map(i=>i.value));F.setDoc(F.doc(db,'settings','main'),{stamps}).then(done).catch(fail)}
  else if(t.dataset.x){const r=t.closest('[data-u]'),id=r.dataset.u;
@@ -228,12 +261,13 @@ $('#adm').onclick=ev=>{const t=ev.target;if(t.tagName!=='BUTTON')return;
 };
 const okMail=id=>$(id).value.trim().toLowerCase().endsWith('@'+DOMAIN);
 const say=(t,id='#msg')=>$(id).textContent=t;
-const screen=n=>{$('#login').hidden=n!=='login';$('#signup').hidden=n!=='signup'};
+const screen=n=>{$('#login').hidden=n!=='login';$('#signup').hidden=n!=='signup';$('#chg').hidden=n!=='chg'};
 $('#toUp').onclick=()=>screen('signup');$('#toIn').onclick=()=>screen('login');
 $('#in').onclick=()=>A.signInWithEmailAndPassword(auth,$('#em').value.trim(),$('#pw').value).catch(()=>say('メールアドレスかパスワードが違います'));
 let pending=null;
 $('#up').onclick=async()=>{
  if(!okMail('#em2')||!$('#nm').value.trim())return say(`氏名と @${DOMAIN} のアドレスを入力してください`,'#msg2');
+ if($('#pw2').value.length<8)return say('パスワードは8文字以上にしてください','#msg2');
  pending={name:$('#nm').value.trim(),groups:split($('#sg').value),projects:split($('#sp').value)};
  try{await A.createUserWithEmailAndPassword(auth,$('#em2').value.trim(),$('#pw2').value)}catch(e){pending=null;say('登録できません: '+e.code,'#msg2')}
 };
@@ -248,9 +282,21 @@ A.onAuthStateChanged(auth,async u=>{
  if((await F.getDoc(F.doc(db,'blocked',u.uid)).catch(()=>null))?.exists()){say('このアカウントは削除されています');return A.signOut(auth)}
  me=u.uid;touch();
  const ref=F.doc(db,'users',me);
- try{if(pending){await F.setDoc(ref,pending,{merge:true});pending=null}else if(!(await F.getDoc(ref)).exists())await F.setDoc(ref,{name:u.email.split('@')[0]})}catch(e){fail(e)}
+ try{if(pending){await F.setDoc(ref,{...pending,email:u.email},{merge:true});pending=null}else if(!(await F.getDoc(ref)).exists())await F.setDoc(ref,{name:u.email.split('@')[0]});
+  await F.setDoc(ref,{email:u.email},{merge:true});
+  if((await F.getDoc(ref)).data()?.mustChange){$('#app').hidden=true;return screen('chg')}
+ }catch(e){fail(e)}
+ start();
+});
+$('#cg').onclick=async()=>{
+ const a=$('#n1').value;
+ if(a.length<8||a!==$('#n2').value)return say('8文字以上で、同じものを2回入力してください','#msg3');
+ try{await A.updatePassword(auth.currentUser,a);await F.updateDoc(F.doc(db,'users',me),{mustChange:false});$('#n1').value=$('#n2').value='';screen('');$('#app').hidden=false;start()}
+ catch(e){say(e.code==='auth/requires-recent-login'?'一度ログアウトされます。もう一度ログインしてください':'変更できません: '+e.code,'#msg3');if(e.code==='auth/requires-recent-login')A.signOut(auth)}
+};
+function start(){
  subs=[F.onSnapshot(F.doc(db,'settings','main'),d=>{Object.entries(d.data()?.stamps||{}).forEach(([k,[a,b]])=>STAMPS[k]&&STAMPS[k].splice(0,2,a,b));render()},fail),
  F.onSnapshot(F.collection(db,'users'),s=>{users=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));const all=Object.values(users);$('#people').innerHTML=opts(all.map(x=>x.name));$('#groups').innerHTML=opts([...new Set(all.flatMap(tags))]);$('#projects').innerHTML=opts([...new Set(all.flatMap(x=>x.projects||[]))]);$('#fm').innerHTML=Object.entries(users).map(([id,x])=>`<label class="chk"><input type="checkbox" value="${id}" ${hidden.has(id)?'':'checked'}> ${h(x.name)}</label>`).join('');render()},fail),
  F.onSnapshot(F.collection(db,'events'),s=>{events=s.docs.map(d=>({members:[],...d.data(),id:d.id}));render()},fail)];
-});
+}
 </script></body></html>
