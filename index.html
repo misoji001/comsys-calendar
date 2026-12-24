@@ -97,7 +97,8 @@ const names=e=>e.members.map(m=>users[m]?.name||'?').join('、');
 const chip=(e,s,cl='',style='')=>`<span class="ev ${cl}" data-id="${e.id}" data-d="${s}" style="border-color:${col(e.place)};${style}" title="${h(names(e))}">${e.start?h(e.start+(e.stop?'-'+e.stop:''))+'<br>':''}<u>${h(e.title)}</u> ${h(e.detail||e.project)}${e.repeat?' ↻':''}</span>`;
 const dn=d=>'日月火水木金土'[d.getDay()],cls=d=>(d.getDay()===0?'sun ':d.getDay()===6?'sat ':'')+(iso(d)===iso(new Date())?'today':'');
 const monday=d=>add(d,-((d.getDay()+6)%7));
-const members=()=>Object.keys(users).filter(u=>{const g=$('#gs').value,x=users[u];return !hidden.has(u)&&(!g||(g[0]==='c'?users[me]?.custom?.[g.slice(2)]?.members.includes(u):(x.groups||[]).includes(g.slice(2))))&&(!picks.size||(x.projects||[]).some(t=>picks.has(t)))}).sort((a,b)=>(b===me)-(a===me)||users[a].name.localeCompare(users[b].name,'ja'));
+const others=()=>Object.keys(users).filter(u=>{if(u===me)return false;const g=$('#gs').value,x=users[u];return !hidden.has(u)&&(!g||(g[0]==='c'?users[me]?.custom?.[g.slice(2)]?.members.includes(u):(x.groups||[]).includes(g.slice(2))))&&(!picks.size||(x.projects||[]).some(t=>picks.has(t)))}).sort((a,b)=>users[a].name.localeCompare(users[b].name,'ja'));
+const members=()=>users[me]?[me,...others()]:others();
 const range=d=>`<div class="bar"><button data-nav="-1">◀</button>${d[0].getFullYear()}年${d[0].getMonth()+1}月${d[0].getDate()}日 〜 ${d[6].getMonth()+1}月${d[6].getDate()}日<button data-nav="1">▶</button></div>`;
 function strip(days,u,month){
  const lists=days.map(d=>on(iso(d),u)),all=new Map(lists.flat().filter(e=>!e.start).map(e=>[e.id,e]));
@@ -121,11 +122,11 @@ function render(){
  let out='';
  $('#title').textContent=view==='month'||view==='list'?`${y}年${m+1}月`:`${m+1}月${cur.getDate()}日(${dn(cur)})`;
  if(view==='week'){
-  const q=$('#q').value.trim(),all=members(),hit=all.filter(u=>q&&users[u].name.includes(q)),list=hit.length?hit:all,pages=Math.max(1,Math.ceil(list.length/10));
+  const q=$('#q').value.trim(),all=others(),hit=all.filter(u=>q&&users[u].name.includes(q)),list=hit.length?hit:all,pages=Math.max(1,Math.ceil(list.length/9));
   if(hit.length)$('#q').dataset.name='1';else delete $('#q').dataset.name;
   page=Math.min(page,pages-1);
   const head=range(week)+`<div class="line"><div class="name hd">ユーザ名</div><div class="wk">`+week.map(d=>`<div class="hd ${cls(d)}">${d.getDate()}(${dn(d)}) <button data-go="day" data-d="${iso(d)}">1日</button></div>`).join('')+'</div></div>';
-  out='<p>'+[...Array(pages)].map((_,i)=>`<button data-page="${i}" class="${i===page?'on':''}">${i+1}</button>`).join('')+'</p><div class="box">'+list.slice(page*10,page*10+10).map((u,i)=>(i%5?'':head)+`<div class="line"><div class="name"><a href="#">👤${h(users[u].name)}</a><br>${[['month','月間'],['pweek','週間'],['day','1日']].map(([v,t])=>`<button data-go="${v}" data-who="${u}">${t}</button>`).join('')}</div>${strip(week,u)}</div>`).join('')+'</div>';
+  out='<p>'+[...Array(pages)].map((_,i)=>`<button data-page="${i}" class="${i===page?'on':''}">${i+1}</button>`).join('')+'</p><div class="box">'+[me,...list.slice(page*9,page*9+9)].map((u,i)=>(i%5?'':head)+`<div class="line"><div class="name"><a href="#">👤${h(users[u].name)}</a><br>${[['month','月間'],['pweek','週間'],['day','1日']].map(([v,t])=>`<button data-go="${v}" data-who="${u}">${t}</button>`).join('')}</div>${strip(week,u)}</div>`).join('')+'</div>';
  }else if(view==='month'){
   const first=add(new Date(y,m,1),-new Date(y,m,1).getDay());
   out=userBar()+`<div class="box"><div class="bar"><button data-nav="-1">◀</button>${y}年${m+1}月<button data-nav="1">▶</button></div><div class="wk">`+[...'日月火水木金土'].map((x,i)=>`<div class="hd ${i===0?'sun':i===6?'sat':''}" style="text-align:center">${x}</div>`).join('')+'</div>'+[0,1,2,3,4,5].map(w=>add(first,w*7)).filter((d,i)=>!i||d.getMonth()===m).map(d=>`<div class="line">${strip([...Array(7)].map((_,i)=>add(d,i)),who,m)}</div>`).join('')+'</div>';
