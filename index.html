@@ -95,7 +95,28 @@ function on(s,uid){
 }
 const names=e=>e.members.map(m=>users[m]?.name||'?').join('、');
 const chip=(e,s,cl='',style='')=>`<span class="ev ${cl}" data-id="${e.id}" data-d="${s}" style="border-color:${col(e.place)};${style}" title="${h(names(e))}">${e.start?h(e.start+(e.stop?'-'+e.stop:''))+'<br>':''}<u>${h(e.title)}</u> ${h(e.detail||e.project)}${e.repeat?' ↻':''}</span>`;
-const dn=d=>'日月火水木金土'[d.getDay()],cls=d=>(d.getDay()===0?'sun ':d.getDay()===6?'sat ':'')+(iso(d)===iso(new Date())?'today':'');
+// 日本の祝日(2022年以降の法律に基づく計算)
+function baseHoliday(d){
+ const y=d.getFullYear(),m=d.getMonth()+1,n=d.getDate(),mon=w=>d.getDay()===1&&Math.ceil(n/7)===w;
+ const eq=b=>Math.floor(b+0.242194*(y-1980))-Math.floor((y-1980)/4);
+ const fixed={'1/1':'元日','2/11':'建国記念の日','2/23':'天皇誕生日','4/29':'昭和の日','5/3':'憲法記念日','5/4':'みどりの日','5/5':'こどもの日','8/11':'山の日','11/3':'文化の日','11/23':'勤労感謝の日'}[m+'/'+n];
+ if(fixed)return fixed;
+ if(m===1&&mon(2))return '成人の日';
+ if(m===7&&mon(3))return '海の日';
+ if(m===9&&mon(3))return '敬老の日';
+ if(m===10&&mon(2))return 'スポーツの日';
+ if(m===3&&n===eq(20.8431))return '春分の日';
+ if(m===9&&n===eq(23.2488))return '秋分の日';
+ return '';
+}
+function holiday(d){
+ const b=baseHoliday(d);if(b)return b;
+ if(d.getDay()===0)return '';
+ for(let p=add(d,-1);baseHoliday(p);p=add(p,-1))if(p.getDay()===0)return '振替休日';
+ return baseHoliday(add(d,-1))&&baseHoliday(add(d,1))?'国民の休日':'';
+}
+const hn=d=>holiday(d)?` <small>${holiday(d)}</small>`:'';
+const dn=d=>'日月火水木金土'[d.getDay()],cls=d=>(d.getDay()===0||holiday(d)?'sun ':d.getDay()===6?'sat ':'')+(iso(d)===iso(new Date())?'today':'');
 const monday=d=>add(d,-((d.getDay()+6)%7));
 const others=()=>Object.keys(users).filter(u=>{if(u===me)return false;const g=$('#gs').value,x=users[u];return !hidden.has(u)&&(!g||(g[0]==='c'?users[me]?.custom?.[g.slice(2)]?.members.includes(u):(x.groups||[]).includes(g.slice(2))))&&(!picks.size||(x.projects||[]).some(t=>picks.has(t)))}).sort((a,b)=>users[a].name.localeCompare(users[b].name,'ja'));
 const members=()=>users[me]?[me,...others()]:others();
@@ -108,7 +129,7 @@ function strip(days,u,month){
    bars+=chip(e,iso(days[i]),`strip ${e.cat}`,`grid-column:${i+1}/${j+2};grid-row:${row}`);i=j}
   row++;
  }
- return `<div class="wk">`+days.map((d,i)=>`<div class="bg ${cls(d)}" style="grid-column:${i+1};grid-row:1/${row+1};${month!=null&&d.getMonth()!==month?'color:#999':''}" data-d="${iso(d)}" data-u="${u}">${month!=null?d.getDate()+'<br>':''}✎</div>`).join('')+lists.map((l,i)=>`<div class="in" style="grid-column:${i+1};grid-row:1">${l.filter(e=>e.start).map(e=>chip(e,iso(days[i]))).join('')}</div>`).join('')+bars+'</div>';
+ return `<div class="wk">`+days.map((d,i)=>`<div class="bg ${cls(d)}" style="grid-column:${i+1};grid-row:1/${row+1};${month!=null&&d.getMonth()!==month?'color:#999':''}" data-d="${iso(d)}" data-u="${u}">${month!=null?d.getDate()+hn(d)+'<br>':''}✎</div>`).join('')+lists.map((l,i)=>`<div class="in" style="grid-column:${i+1};grid-row:1">${l.filter(e=>e.start).map(e=>chip(e,iso(days[i]))).join('')}</div>`).join('')+bars+'</div>';
 }
 const userBar=()=>`<p><a href="#">👤${h(users[who]?.name)}</a></p>`;
 function mini(y,m){
@@ -125,7 +146,7 @@ function render(){
   const q=$('#q').value.trim(),all=others(),hit=all.filter(u=>q&&users[u].name.includes(q)),list=hit.length?hit:all,pages=Math.max(1,Math.ceil(list.length/9));
   if(hit.length)$('#q').dataset.name='1';else delete $('#q').dataset.name;
   page=Math.min(page,pages-1);
-  const head=range(week)+`<div class="line"><div class="name hd">ユーザ名</div><div class="wk">`+week.map(d=>`<div class="hd ${cls(d)}">${d.getDate()}(${dn(d)}) <button data-go="day" data-d="${iso(d)}">1日</button></div>`).join('')+'</div></div>';
+  const head=range(week)+`<div class="line"><div class="name hd">ユーザ名</div><div class="wk">`+week.map(d=>`<div class="hd ${cls(d)}">${d.getDate()}(${dn(d)})${hn(d)} <button data-go="day" data-d="${iso(d)}">1日</button></div>`).join('')+'</div></div>';
   out='<p>'+[...Array(pages)].map((_,i)=>`<button data-page="${i}" class="${i===page?'on':''}">${i+1}</button>`).join('')+'</p><div class="box">'+[me,...list.slice(page*9,page*9+9)].map((u,i)=>(i%5?'':head)+`<div class="line"><div class="name"><a href="#">👤${h(users[u].name)}</a><br>${[['month','月間'],['pweek','週間'],['day','1日']].map(([v,t])=>`<button data-go="${v}" data-who="${u}">${t}</button>`).join('')}</div>${strip(week,u)}</div>`).join('')+'</div>';
  }else if(view==='month'){
   const first=add(new Date(y,m,1),-new Date(y,m,1).getDay());
@@ -139,11 +160,11 @@ function render(){
     const end=Math.max(...here.map(e=>e.stop>e.start?Math.ceil(+e.stop.slice(0,2)+e.stop.slice(3)/60):e.stop?19:x+1));
     let span=Math.max(1,Math.min(19,end)-x),n=1;while(n<span&&!l.some(e=>e.start&&parseInt(e.start)===x+n))n++;
     row+=`<td colspan="${n}">${here.map(e=>chip(e,k,'その他'===e.cat?'その他':'strip')).join('')}</td>`;i+=n}
-   return `<tr><th class="${cls(d)}">${d.getDate()}日(${dn(d)})</th><td data-d="${k}" data-u="${who}">${l.filter(e=>!e.start).map(e=>chip(e,k,e.cat)).join('')}</td>${row}</tr>`}).join('')+'</table></div>';
+   return `<tr><th class="${cls(d)}">${d.getDate()}日(${dn(d)})${hn(d)}</th><td data-d="${k}" data-u="${who}">${l.filter(e=>!e.start).map(e=>chip(e,k,e.cat)).join('')}</td>${row}</tr>`}).join('')+'</table></div>';
  }else if(view==='day'){
   const k=iso(cur),l=on(k,who);
-  out=userBar()+`<div class="flex"><div class="day"><div class="bar"><button data-nav="-1">◀</button>${y}年${m+1}月${cur.getDate()}日(${dn(cur)})<button data-nav="1">▶</button></div>${l.filter(e=>!e.start).map(e=>chip(e,k,e.cat)).join('')}<table style="min-width:0">`+[...Array(16)].map((_,i)=>{const x=i+8;return `<tr><th>${x}:00</th><td data-d="${k}" data-u="${who}">${l.filter(e=>e.start&&Math.max(8,parseInt(e.start))===x).map(e=>chip(e,k,'strip')).join('')}</td></tr>`}).join('')+`</table></div>${mini(y,m)}${mini(y,m+1)}</div>`;
- }else for(let d=new Date(y,m,1);d.getMonth()===m;d=add(d,1)){const k=iso(d),l=on(k);if(l.length)out+=`<h4 class="${cls(d)}">${d.getDate()}日(${dn(d)})</h4>`+l.map(e=>chip(e,k,e.cat)+`<small>${h(names(e))}</small>`).join('')}
+  out=userBar()+`<div class="flex"><div class="day"><div class="bar"><button data-nav="-1">◀</button>${y}年${m+1}月${cur.getDate()}日(${dn(cur)})${hn(cur)}<button data-nav="1">▶</button></div>${l.filter(e=>!e.start).map(e=>chip(e,k,e.cat)).join('')}<table style="min-width:0">`+[...Array(16)].map((_,i)=>{const x=i+8;return `<tr><th>${x}:00</th><td data-d="${k}" data-u="${who}">${l.filter(e=>e.start&&Math.max(8,parseInt(e.start))===x).map(e=>chip(e,k,'strip')).join('')}</td></tr>`}).join('')+`</table></div>${mini(y,m)}${mini(y,m+1)}</div>`;
+ }else for(let d=new Date(y,m,1);d.getMonth()===m;d=add(d,1)){const k=iso(d),l=on(k);if(l.length)out+=`<h4 class="${cls(d)}">${d.getDate()}日(${dn(d)})${hn(d)}</h4>`+l.map(e=>chip(e,k,e.cat)+`<small>${h(names(e))}</small>`).join('')}
  $('#main').innerHTML=out||'この月の予定はありません。';
  $('#views').innerHTML=Object.entries(VIEWS).map(([k,v])=>`<button data-view="${k}" class="${k===view?'on':''}">${v}</button>`).join('');
  $('#stamps').innerHTML='スタンプ '+Object.keys(STAMPS).map(k=>`<button data-stamp="${k}" class="${k===stamp?'on':''}">${k}</button>`).join('')+(stamp?'<small>日付を押すと登録。もう一度押すと解除</small>':'');
